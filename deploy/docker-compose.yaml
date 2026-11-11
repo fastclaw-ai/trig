@@ -1,0 +1,35 @@
+# Two trig pods on one Postgres. Both scan for due jobs and deliver runs;
+# each fire is queued once (row locks + dedupe key). Stop one and the other
+# keeps going.
+#
+#   TRIG_SECRET_KEY=$(openssl rand -hex 32) TRIG_PUBLIC_URL=http://localhost:8791 \
+#     docker compose -f deploy/docker-compose.yaml up --build
+#   docker compose -f deploy/docker-compose.yaml exec pod-a trig admin create you@example.com
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trig
+      POSTGRES_PASSWORD: trig
+      POSTGRES_DB: trig
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trig"]
+      interval: 2s
+      retries: 20
+  pod-a: &pod
+    build: ..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &env
+      TRIG_DATABASE_URL: postgres://trig:trig@postgres:5432/trig?sslmode=disable
+      TRIG_SECRET_KEY: ${TRIG_SECRET_KEY:?set TRIG_SECRET_KEY}
+      TRIG_PUBLIC_URL: ${TRIG_PUBLIC_URL:-http://localhost:8791}
+      TRIG_POD_ID: pod-a
+    ports: ["8791:8791"]
+  pod-b:
+    <<: *pod
+    environment:
+      <<: *env
+      TRIG_POD_ID: pod-b
+    ports: ["8792:8791"]

@@ -1,0 +1,25 @@
+{{define "content"}}
+<header class="page-head"><div><h1>任务</h1><p class="subtitle">你的应用登记的定时任务（最多显示 200 个，运行中的按下次触发时间排在前面）。任务由产品通过 API 创建和修改；这里可以暂停、恢复、立即触发或删除。</p></div></header>
+<form class="filters" method="get" data-auto-submit>
+  <span class="select"><select name="app" aria-label="应用"><option value="">全部应用</option>{{range .Data.Apps}}<option value="{{.ID}}" {{if eq .ID $.Data.AppID}}selected{{end}} translate="no">{{.Name}}</option>{{end}}</select></span>
+  <span class="select"><select name="status" aria-label="状态"><option value="">全部状态</option><option value="active" {{if eq .Data.Status "active"}}selected{{end}}>运行中</option><option value="paused" {{if eq .Data.Status "paused"}}selected{{end}}>已暂停</option><option value="done" {{if eq .Data.Status "done"}}selected{{end}}>已完成</option></select></span>
+  <label><input name="prefix" value="{{.Data.Prefix}}" placeholder="Key 前缀，例如 reengage:" aria-label="Key 前缀" maxlength="200" translate="no"></label>
+  <button class="button secondary" type="submit">筛选</button>
+</form>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>Key / 应用</th><th>计划</th><th>状态</th><th>下次触发（UTC+8）</th><th>上次触发</th><th>已触发</th><th></th></tr></thead>
+<tbody>{{range .Data.Jobs}}
+<tr><td><code translate="no">{{.Key}}</code><a class="sub-id" href="/admin/apps/{{.AppID}}" translate="no">{{.AppName}}</a></td>
+<td>{{template "schedule" .}}</td>
+<td>{{template "jobStatus" .}}{{if eq .Missed "skip"}}<span class="sub-id">错过不补</span>{{end}}</td>
+<td class="nowrap">{{if eq .Status "active"}}{{time .NextRunAt}}<span class="sub-id">{{until .NextRunAt}}</span>{{else}}—{{end}}</td>
+<td class="nowrap">{{ago .LastFiredAt}}</td><td>{{.FireCount}}</td>
+<td><div class="row-actions">
+  <button class="button secondary small" type="button" data-dialog="job-{{.ID}}">内容</button>
+  <form data-api="/admin/api/jobs/{{.ID}}/trigger" data-reload data-success="已触发，正在投递" data-confirm-title="立即触发 {{.Key}}？" data-confirm="会马上向产品的 webhook 推送一次触发（标记为 manual），不影响原有计划。" data-confirm-action="触发"><button class="button secondary small" type="submit">立即触发</button></form>
+  {{if eq .Status "active"}}<form data-api="/admin/api/jobs/{{.ID}}/pause" data-reload data-success="已暂停"><button class="button secondary small" type="submit">暂停</button></form>{{else if eq .Status "paused"}}<form data-api="/admin/api/jobs/{{.ID}}/resume" data-reload data-success="已恢复"><button class="button secondary small" type="submit">恢复</button></form>{{end}}
+  <form data-api="/admin/api/jobs/{{.ID}}/delete" data-reload data-success="已删除" data-confirm-title="删除任务 {{.Key}}？" data-confirm="任务不再触发；已排队的触发仍会投递。产品可以用同一个 key 重新创建。" data-confirm-action="删除" data-danger><button class="text-button danger" type="submit">删除</button></form>
+</div></td></tr>
+{{else}}<tr><td colspan="7" class="empty-cell">暂无任务。产品调用 <code>PUT /v1/jobs/{key}</code> 登记后会显示在这里。</td></tr>{{end}}</tbody></table></div></section>
+{{range .Data.Jobs}}<dialog id="job-{{.ID}}" aria-label="任务内容"><div class="dialog-inner wide"><h2><code translate="no">{{.Key}}</code></h2><p class="tiny">payload（到点原样推送给产品）</p><pre class="code-block" translate="no"><code>{{prettyJSON .Payload}}</code></pre><div class="dialog-actions"><button class="button" type="button" data-close>关闭</button></div></div></dialog>{{end}}
+{{end}}
